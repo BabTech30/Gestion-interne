@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GestRésidence</title>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    * { font-family: 'DM Sans', sans-serif; }
+    .mono { font-family: 'Space Mono', monospace; }
+    .glass { background: rgba(255,255,255,0.05); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1); }
+    .glow { box-shadow: 0 0 30px rgba(251,191,36,0.15); }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .animate-spin { animation: spin 1s linear infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    .animate-pulse { animation: pulse 2s ease-in-out infinite; }
+  </style>
+</head>
+<body class="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 min-h-screen">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useCallback } = React;
+
+    // ═══════════════════════════════════════════════════════════════════
+    // ⚠️ CONFIGURATION FIREBASE - REMPLACEZ PAR VOS PROPRES VALEURS ⚠️
+    // ═══════════════════════════════════════════════════════════════════
+    const firebaseConfig = {
+      apiKey: "AIzaSyB7E8wxGBnRud02utfqeZXB4RRl9FjkXSU",
+      authDomain: "gesthotel-c8e22.firebaseapp.com",
+      databaseURL: "https://gesthotel-c8e22-default-rtdb.europe-west1.firebasedatabase.app",
+      projectId: "gesthotel-c8e22",
+      storageBucket: "gesthotel-c8e22.firebasestorage.app",
+      messagingSenderId: "5444165930",
+      appId: "1:5444165930:web:787a36b791949ad88cfe53"
+    };
+    // ═══════════════════════════════════════════════════════════════════
+
+    // Vérifier si Firebase est configuré
+    const isFirebaseConfigured = firebaseConfig.apiKey !== "VOTRE_API_KEY";
+
+    // Initialiser Firebase si configuré
+    let database = null;
+    if (isFirebaseConfigured) {
+      try {
+        firebase.initializeApp(firebaseConfig);
+        database = firebase.database();
+      } catch (e) {
+        console.error("Erreur Firebase:", e);
+      }
+    }
+
+    const NIGHTLY_RATE = 55;
+
+    // Données initiales
+    const getInitialData = () => ({
+      residents: [
+        { id: 1, name: "Armen Markosian", floor: "RDC", room: 3, entryDate: "2024-01-15", notes: [] },
+        { id: 2, name: "Jihane Rourou", floor: "R1", room: 9, entryDate: "2024-02-01", notes: [] },
+        { id: 3, name: "Abésalom Darsalia", floor: "RDC", room: 6, entryDate: "2024-01-20", notes: [] },
+        { id: 4, name: "Lialymzman Markhambetzhanou", floor: null, room: null, entryDate: "2024-03-01", notes: [] },
+        { id: 5, name: "Béatrice Drulang", floor: "R1", room: 1, entryDate: "2024-01-10", notes: [] },
+        { id: 6, name: "Lucille Guerendel", floor: "R1", room: 5, entryDate: "2024-02-15", notes: [] },
+        { id: 7, name: "Zakaria Malika", floor: "R1", room: 8, entryDate: "2024-01-25", notes: [] },
+        { id: 8, name: "Fagua Ayachi", floor: "RDC", room: 4, entryDate: "2024-02-10", notes: [] },
+        { id: 9, name: "Valérie Belhaouri", floor: "R1", room: 4, entryDate: "2024-03-05", notes: [] },
+        { id: 10, name: "Recky Camara", floor: "R1", room: 3, entryDate: "2024-02-20", notes: [] },
+        { id: 11, name: "Boudjaj Lala Zineb", floor: null, room: null, entryDate: "2024-03-10", notes: [] },
+      ],
+      rooms: {
+        RDC: [
+          { number: 1, status: 'available', residentId: null },
+          { number: 2, status: 'available', residentId: null },
+          { number: 3, status: 'occupied', residentId: 1 },
+          { number: 4, status: 'occupied', residentId: 8 },
+          { number: 5, status: 'available', residentId: null },
+          { number: 6, status: 'occupied', residentId: 3 },
+          { number: 7, status: 'available', residentId: null },
+          { number: 8, status: 'private', residentId: null, note: 'Usage privé - Salle de sport/Bureau' },
+        ],
+        R1: [
+          { number: 1, status: 'occupied', residentId: 5 },
+          { number: 2, status: 'available', residentId: null },
+          { number: 3, status: 'occupied', residentId: 10 },
+          { number: 4, status: 'occupied', residentId: 9 },
+          { number: 5, status: 'occupied', residentId: 6 },
+          { number: 6, status: 'available', residentId: null },
+          { number: 7, status: 'available', residentId: null },
+          { number: 8, status: 'occupied', residentId: 7 },
+          { number: 9, status: 'occupied', residentId: 2 },
+          { number: 10, status: 'available', residentId: null },
+        ]
+      },
+      expenses: [],
+      tasks: [],
+      teamNotes: [],
+      lastUpdate: null
+    });
+
+    // Icônes SVG simples
+    const Icons = {
+      Home: () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>,
+      Users: () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" /></svg>,
+      Building: () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>,
+      Wallet: () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" /></svg>,
+      Clipboard: () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" /></svg>,
+      Message: () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" /></svg>,
+      Plus: () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>,
+      Edit: () => <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>,
+      Trash: () => <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>,
+      FileText: () => <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>,
+      Check: () => <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>,
+      Download: () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>,
+      Refresh: () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>,
+      Wifi: () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0" /></svg>,
+      WifiOff: () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 5.636a9 9 0 010 12.728m0 0l-2.829-2.829m2.829 2.829L21 21M15.536 8.464a5 5 0 010 7.072m0 0l-2.829-2.829m-4.243 2.829a4.978 4.978 0 01-1.414-2.83m-1.414 5.658a9 9 0 01-2.167-9.238m7.824 2.167a1 1 0 111.414 1.414m-1.414-1.414L3 3m8.293 8.293l1.414 1.414" /></svg>,
+    };
+
+    // Page de configuration Firebase
+    function FirebaseSetup() {
+      return (
+        <div className="min-h-screen flex items-center justify-center p-4">
+          <div className="glass rounded-2xl p-8 max-w-lg text-white">
+            <div className="flex items-center gap-3 mb-6">
+              <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center">
+                <Icons.Building />
+              </div>
+              <h1 className="text-2xl font-bold">GestRésidence</h1>
+            </div>
+            
+            <div className="bg-amber-500/20 border border-amber-500/50 rounded-xl p-4 mb-6">
+              <h2 className="font-semibold text-amber-400 mb-2">⚠️ Configuration requise</h2>
+              <p className="text-sm text-slate-300">
+                Pour utiliser l'application en mode collaboratif, vous devez configurer Firebase.
+              </p>
+            </div>
+
+            <div className="space-y-4 text-sm">
+              <div className="bg-black/20 rounded-lg p-4">
+                <h3 className="font-semibold mb-2">Étape 1 : Créer un projet Firebase</h3>
+                <ol className="list-decimal list-inside space-y-1 text-slate-400">
+                  <li>Allez sur <span className="text-amber-400">console.firebase.google.com</span></li>
+                  <li>Créez un nouveau projet</li>
+                  <li>Activez "Realtime Database" en mode test</li>
+                </ol>
+              </div>
+
+              <div className="bg-black/20 rounded-lg p-4">
+                <h3 className="font-semibold mb-2">Étape 2 : Copier les identifiants</h3>
+                <ol className="list-decimal list-inside space-y-1 text-slate-400">
+                  <li>Paramètres du projet → Vos applications → Web</li>
+                  <li>Copiez les valeurs de <code className="text-amber-400">firebaseConfig</code></li>
+                </ol>
+              </div>
+
+              <div className="bg-black/20 rounded-lg p-4">
+                <h3 className="font-semibold mb-2">Étape 3 : Configurer l'application</h3>
+                <p className="text-slate-400">
+                  Ouvrez ce fichier HTML avec un éditeur de texte et remplacez les valeurs 
+                  <code className="text-amber-400 mx-1">VOTRE_API_KEY</code>, 
+                  <code className="text-amber-400 mx-1">VOTRE_PROJECT_ID</code>, etc. 
+                  par vos propres valeurs.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-6 p-4 bg-slate-800 rounded-lg">
+              <p className="text-xs text-slate-500 mb-2">Exemple de configuration :</p>
+              <pre className="text-xs text-emerald-400 overflow-x-auto">{`const firebaseConfig = {
+  apiKey: "AIzaSyB...",
+  authDomain: "monprojet.firebaseapp.com",
+  databaseURL: "https://monprojet-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "monprojet",
+  ...
+};`}</pre>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // Application principale
+    function App() {
+      const [data, setData] = useState(null);
+      const [activeTab, setActiveTab] = useState('dashboard');
+      const [isLoading, setIsLoading] = useState(true);
+      const [showModal, setShowModal] = useState(null);
+      const [editItem, setEditItem] = useState(null);
+      const [isConnected, setIsConnected] = useState(false);
+      const [lastSync, setLastSync] = useState(null);
+
+      // Écouter les changements Firebase en temps réel
+      useEffect(() => {
+        if (!database) {
+          setData(getInitialData());
+          setIsLoading(false);
+          return;
+        }
+
+        const dataRef = database.ref('residence');
+        
+        // Écouter la connexion
+        const connectedRef = database.ref('.info/connected');
+        connectedRef.on('value', (snap) => {
+          setIsConnected(snap.val() === true);
+        });
+
+        // Écouter les données
+        dataRef.on('value', (snapshot) => {
+          const val = snapshot.val();
+          if (val) {
+            setData(val);
+            setLastSync(new Date().toLocaleTimeString('fr-FR'));
+          } else {
+            // Première fois : initialiser avec les données par défaut
+            const initial = getInitialData();
+            initial.lastUpdate = Date.now();
+            dataRef.set(initial);
+            setData(initial);
+          }
+          setIsLoading(false);
+        }, (error) => {
+          console.error('Firebase error:', error);
+          setData(getInitialData());
+          setIsLoading(false);
+        });
+
+        return () => {
+          dataRef.off();
+          connectedRef.off();
+        };
+      }, []);
+
+      // Sauvegarder dans Firebase
+      const saveToFirebase = useCallback((newData) => {
+        if (!database) return;
+        const dataRef = database.ref('residence');
+        dataRef.set({ ...newData, lastUpdate: Date.now() });
+      }, []);
+
+      // Mettre à jour les données
+      const updateData = useCallback((updates) => {
+        setData(prev => {
+          const newData = { ...prev, ...updates };
+          saveToFirebase(newData);
+          return newData;
+        });
+      }, [saveToFirebase]);
+
+      // Stats
+      const getStats = () => {
+        if (!data) return { residentsCount: 0, occupied: 0, available: 0, total: 0, monthlyRevenue: 0, totalExpenses: 0 };
+        const allRooms = [...data.rooms.RDC, ...data.rooms.R1];
+        const occupied = allRooms.filter(r => r.status === 'occupied').length;
+        const privateRooms = allRooms.filter(r => r.status === 'private').length;
+        const total = allRooms.length - privateRooms;
+        const available = total - occupied;
+        const monthlyRevenue = occupied * NIGHTLY_RATE * 30;
+        const totalExpenses = (data.expenses || []).reduce((sum, e) => sum + (parseFloat(e.amount) || 0), 0);
+        return { residentsCount: data.residents.length, occupied, available, total, monthlyRevenue, totalExpenses };
+      };
+
+      const stats = getStats();
+
+      // Actions CRUD
+      const addResident = (residentData) => {
+        const newResident = { ...residentData, id: Date.now(), notes: [] };
+        const newResidents = [...data.residents, newResident];
+        let newRooms = JSON.parse(JSON.stringify(data.rooms));
+        if (residentData.floor && residentData.room) {
+          newRooms[residentData.floor] = newRooms[residentData.floor].map(r =>
+            r.number === residentData.room ? { ...r, status: 'occupied', residentId: newResident.id } : r
+          );
+        }
+        updateData({ residents: newResidents, rooms: newRooms });
+        setShowModal(null);
+      };
+
+      const editResident = (residentData) => {
+        const oldResident = data.residents.find(r => r.id === editItem.id);
+        const newResidents = data.residents.map(r => r.id === editItem.id ? { ...r, ...residentData } : r);
+        let newRooms = JSON.parse(JSON.stringify(data.rooms));
+        if (oldResident.floor && oldResident.room && (oldResident.floor !== residentData.floor || oldResident.room !== residentData.room)) {
+          newRooms[oldResident.floor] = newRooms[oldResident.floor].map(r =>
+            r.number === oldResident.room ? { ...r, status: 'available', residentId: null } : r
+          );
+        }
+        if (residentData.floor && residentData.room) {
+          newRooms[residentData.floor] = newRooms[residentData.floor].map(r =>
+            r.number === residentData.room ? { ...r, status: 'occupied', residentId: editItem.id } : r
+          );
+        }
+        updateData({ residents: newResidents, rooms: newRooms });
+        setShowModal(null);
+      };
+
+      const deleteResident = (resident) => {
+        if (!confirm(`Supprimer ${resident.name} ?`)) return;
+        const newResidents = data.residents.filter(r => r.id !== resident.id);
+        let newRooms = JSON.parse(JSON.stringify(data.rooms));
+        if (resident.floor && resident.room) {
+          newRooms[resident.floor] = newRooms[resident.floor].map(r =>
+            r.number === resident.room ? { ...r, status: 'available', residentId: null } : r
+          );
+        }
+        updateData({ residents: newResidents, rooms: newRooms });
+      };
+
+      const addResidentNote = (note) => {
+        const newResidents = data.residents.map(r =>
+          r.id === editItem.id ? { ...r, notes: [...(r.notes || []), { id: Date.now(), ...note, date: new Date().toLocaleDateString('fr-FR') }] } : r
+        );
+        updateData({ residents: newResidents });
+        setShowModal(null);
+      };
+
+      const updateRoom = (floor, roomNumber, roomData) => {
+        let newRooms = JSON.parse(JSON.stringify(data.rooms));
+        newRooms[floor] = newRooms[floor].map(r => r.number === roomNumber ? { ...r, ...roomData } : r);
+        let newResidents = [...data.residents];
+        if (roomData.status === 'occupied' && roomData.residentId) {
+          newResidents = data.residents.map(r => r.id === roomData.residentId ? { ...r, floor, room: roomNumber } : r);
+        }
+        updateData({ residents: newResidents, rooms: newRooms });
+        setShowModal(null);
+      };
+
+      const addExpense = (expense) => {
+        const newExpenses = [{ ...expense, id: Date.now(), date: new Date().toLocaleDateString('fr-FR') }, ...(data.expenses || [])];
+        updateData({ expenses: newExpenses });
+        setShowModal(null);
+      };
+
+      const deleteExpense = (id) => updateData({ expenses: data.expenses.filter(e => e.id !== id) });
+
+      const addTask = (task) => {
+        const newTasks = [{ ...task, id: Date.now(), completed: false, date: new Date().toLocaleDateString('fr-FR') }, ...(data.tasks || [])];
+        updateData({ tasks: newTasks });
+        setShowModal(null);
+      };
+
+      const toggleTask = (id) => {
+        const newTasks = data.tasks.map(t => t.id === id ? { ...t, completed: !t.completed } : t);
+        updateData({ tasks: newTasks });
+      };
+
+      const deleteTask = (id) => updateData({ tasks: data.tasks.filter(t => t.id !== id) });
+
+      const addTeamNote = (note) => {
+        const newNotes = [{ ...note, id: Date.now(), date: new Date().toLocaleDateString('fr-FR') }, ...(data.teamNotes || [])];
+        updateData({ teamNotes: newNotes });
+        setShowModal(null);
+      };
+
+      const deleteTeamNote = (id) => updateData({ teamNotes: data.teamNotes.filter(n => n.id !== id) });
+
+      const getResidentName = (id) => {
+        if (!data) return 'Inconnu';
+        const resident = data.residents.find(r => r.id === id);
+        return resident ? resident.name : 'Inconnu';
+      };
+
+      // Export
+      const generateReport = () => {
+        const today = new Date();
+        const report = `
+═══════════════════════════════════════════════════════════════
+                    RELEVÉ DE SITUATION - GestRésidence
+═══════════════════════════════════════════════════════════════
+Date: ${today.toLocaleDateString('fr-FR')} à ${today.toLocaleTimeString('fr-FR')}
+
+OCCUPATION: ${stats.occupied}/${stats.total} chambres (${Math.round((stats.occupied / stats.total) * 100)}%)
+Tarif: ${NIGHTLY_RATE}€/nuit
+
+RÉSIDENTS (${stats.residentsCount}):
+${data.residents.map(r => `• ${r.name} - ${r.floor && r.room ? `${r.floor} Ch.${r.room}` : 'Non assigné'}`).join('\n')}
+
+FINANCES:
+Revenus mensuels: +${stats.monthlyRevenue.toLocaleString()}€
+Dépenses: -${stats.totalExpenses.toLocaleString()}€
+Balance: ${(stats.monthlyRevenue - stats.totalExpenses).toLocaleString()}€
+
+TÂCHES EN COURS (${(data.tasks || []).filter(t => !t.completed).length}):
+${(data.tasks || []).filter(t => !t.completed).map(t => `• [${t.priority}] ${t.title}`).join('\n') || 'Aucune'}
+═══════════════════════════════════════════════════════════════`;
+
+        const blob = new Blob([report], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `releve-${today.toISOString().split('T')[0]}.txt`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      };
+
+      // Reset
+      const resetData = () => {
+        if (!confirm('Réinitialiser toutes les données ?')) return;
+        const initial = getInitialData();
+        initial.lastUpdate = Date.now();
+        if (database) {
+          database.ref('residence').set(initial);
+        }
+        setData(initial);
+      };
+
+      const tabs = [
+        { id: 'dashboard', label: 'Accueil', icon: Icons.Home },
+        { id: 'residents', label: 'Résidents', icon: Icons.Users },
+        { id: 'rooms', label: 'Chambres', icon: Icons.Building },
+        { id: 'finances', label: 'Finances', icon: Icons.Wallet },
+        { id: 'tasks', label: 'Tâches', icon: Icons.Clipboard },
+        { id: 'notes', label: 'Notes', icon: Icons.Message },
+      ];
+
+      if (isLoading || !data) {
+        return (
+          <div className="min-h-screen flex items-center justify-center">
+            <div className="text-amber-400 text-xl animate-pulse">Chargement...</div>
+          </div>
+        );
+      }
+
+      return (
+        <div className="min-h-screen text-white pb-20">
+          {/* Header */}
+          <header className="glass sticky top-0 z-50 px-4 py-3">
+            <div className="max-w-5xl mx-auto flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center glow">
+                  <Icons.Building />
+                </div>
+                <div>
+                  <h1 className="text-lg font-bold">GestRésidence</h1>
+                  <p className="text-xs text-slate-400 mono">{stats.occupied}/{stats.total} occupées</p>
+                </div>
+              </div>
+              
+              <div className="flex items-center gap-2">
+                <div className={`flex items-center gap-1.5 text-xs px-2 py-1 rounded-lg ${isConnected ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}`}>
+                  {isConnected ? <Icons.Wifi /> : <Icons.WifiOff />}
+                  <span className="hidden sm:inline">{isConnected ? 'Connecté' : 'Hors ligne'}</span>
+                </div>
+                {lastSync && <span className="text-xs text-slate-500 hidden sm:inline">{lastSync}</span>}
+              </div>
+            </div>
+          </header>
+
+          {/* Navigation */}
+          <nav className="glass mx-3 mt-3 rounded-xl p-1.5 max-w-5xl lg:mx-auto">
+            <div className="flex gap-1 overflow-x-auto">
+              {tabs.map(tab => (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-all whitespace-nowrap text-sm ${
+                    activeTab === tab.id 
+                      ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 font-semibold' 
+                      : 'text-slate-400 hover:text-white hover:bg-white/5'
+                  }`}
+                >
+                  <tab.icon />
+                  <span className="hidden sm:inline">{tab.label}</span>
+                </button>
+              ))}
+              <button
+                onClick={generateReport}
+                className="flex items-center gap-2 px-3 py-2 rounded-lg text-emerald-400 hover:bg-emerald-500/10 transition-all whitespace-nowrap text-sm ml-auto"
+              >
+                <Icons.Download />
+                <span className="hidden sm:inline">Export</span>
+              </button>
+            </div>
+          </nav>
+
+          {/* Main */}
+          <main className="max-w-5xl mx-auto p-3 space-y-4">
+            
+            {/* DASHBOARD */}
+            {activeTab === 'dashboard' && (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="glass rounded-xl p-4 glow">
+                    <p className="text-slate-400 text-xs">Résidents</p>
+                    <p className="text-2xl font-bold text-amber-400 mono">{stats.residentsCount}</p>
+                  </div>
+                  <div className="glass rounded-xl p-4">
+                    <p className="text-slate-400 text-xs">Libres</p>
+                    <p className="text-2xl font-bold text-emerald-400 mono">{stats.available}</p>
+                  </div>
+                  <div className="glass rounded-xl p-4">
+                    <p className="text-slate-400 text-xs">Revenus/mois</p>
+                    <p className="text-2xl font-bold text-blue-400 mono">{stats.monthlyRevenue.toLocaleString()}€</p>
+                  </div>
+                  <div className="glass rounded-xl p-4">
+                    <p className="text-slate-400 text-xs">Dépenses</p>
+                    <p className="text-2xl font-bold text-rose-400 mono">{stats.totalExpenses.toLocaleString()}€</p>
+                  </div>
+                </div>
+
+                <div className="glass rounded-xl p-4">
+                  <div className="flex justify-between text-sm mb-2">
+                    <span className="text-slate-400">Occupation</span>
+                    <span className="text-amber-400 font-semibold">{Math.round((stats.occupied / stats.total) * 100)}%</span>
+                  </div>
+                  <div className="h-3 bg-black/30 rounded-full overflow-hidden">
+                    <div className="h-full bg-gradient-to-r from-amber-500 to-orange-500 rounded-full transition-all" style={{ width: `${(stats.occupied / stats.total) * 100}%` }} />
+                  </div>
+                </div>
+
+                <div className="grid lg:grid-cols-2 gap-4">
+                  <div className="glass rounded-xl p-4">
+                    <h3 className="font-semibold mb-3 text-sm flex items-center gap-2">
+                      <span className="text-amber-400"><Icons.Clipboard /></span> Tâches urgentes
+                    </h3>
+                    {(data.tasks || []).filter(t => !t.completed && t.priority === 'high').length === 0 ? (
+                      <p className="text-slate-500 text-sm">Aucune</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {(data.tasks || []).filter(t => !t.completed && t.priority === 'high').slice(0, 3).map(task => (
+                          <div key={task.id} className="bg-rose-500/10 border border-rose-500/30 rounded-lg p-2 text-sm">{task.title}</div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="glass rounded-xl p-4">
+                    <h3 className="font-semibold mb-3 text-sm flex items-center gap-2">
+                      <span className="text-amber-400"><Icons.Message /></span> Notes récentes
+                    </h3>
+                    {(data.teamNotes || []).length === 0 ? (
+                      <p className="text-slate-500 text-sm">Aucune</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {(data.teamNotes || []).slice(0, 2).map(note => (
+                          <div key={note.id} className="bg-black/20 rounded-lg p-2 text-sm">
+                            <p className="text-xs text-amber-400">{note.author}</p>
+                            <p className="text-slate-300 truncate">{note.content}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <button onClick={resetData} className="text-xs text-slate-600 hover:text-rose-400">Réinitialiser les données</button>
+              </div>
+            )}
+
+            {/* RESIDENTS */}
+            {activeTab === 'residents' && (
+              <div className="space-y-4">
+                <div className="flex justify-between items-center">
+                  <h2 className="text-xl font-bold">Résidents ({stats.residentsCount})</h2>
+                  <button onClick={() => { setEditItem(null); setShowModal('resident'); }} className="flex items-center gap-2 bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 px-4 py-2 rounded-xl font-semibold text-sm">
+                    <Icons.Plus /> Ajouter
+                  </button>
+                </div>
+                <div className="grid gap-2">
+                  {data.residents.map(resident => (
+                    <div key={resident.id} className="glass rounded-xl p-3 flex items-center gap-3">
+                      <div className="flex-1 min-w-0">
+                        <h3 className="font-semibold truncate">{resident.name}</h3>
+                        <div className="flex gap-3 text-xs text-slate-400 mt-0.5">
+                          {resident.floor && resident.room ? (
+                            <span className="text-emerald-400">{resident.floor} Ch.{resident.room}</span>
+                          ) : (
+                            <span className="text-amber-400">Non assigné</span>
+                          )}
+                          <span>{new Date(resident.entryDate).toLocaleDateString('fr-FR')}</span>
+                        </div>
+                      </div>
+                      <div className="flex gap-1">
+                        <button onClick={() => { setEditItem(resident); setShowModal('resident'); }} className="p-2 rounded-lg bg-white/10 hover:bg-white/20"><Icons.Edit /></button>
+                        <button onClick={() => { setEditItem(resident); setShowModal('residentNote'); }} className="p-2 rounded-lg bg-white/10 hover:bg-white/20"><Icons.FileText /></button>
+                        <button onClick={() => deleteResident(resident)} className="p-2 rounded-lg bg-rose-500/20 hover:bg-rose-500/40 text-rose-400"><Icons.Trash /></button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* ROOMS */}
+            {activeTab === 'rooms' && (
+              <div className="space-y-4">
+                <h2 className="text-xl font-bold">Plan des Chambres</h2>
+                {['RDC', 'R1'].map(floor => (
+                  <div key={floor} className="glass rounded-xl p-4">
+                    <h3 className="font-semibold mb-3">{floor === 'RDC' ? 'Rez-de-chaussée' : '1er étage'}</h3>
+                    <div className="grid grid-cols-4 sm:grid-cols-5 lg:grid-cols-8 gap-2">
+                      {data.rooms[floor].map(room => (
+                        <button
+                          key={room.number}
+                          onClick={() => { setEditItem({ floor, room }); setShowModal('room'); }}
+                          className={`rounded-lg p-3 text-center transition hover:scale-105 ${
+                            room.status === 'occupied' ? 'bg-amber-500/20 border border-amber-500/50' :
+                            room.status === 'private' ? 'bg-slate-700/50 border border-slate-600' :
+                            'bg-emerald-500/20 border border-emerald-500/50'
+                          }`}
+                        >
+                          <p className="mono text-lg font-bold">{room.number}</p>
+                          <p className="text-[10px] truncate">
+                            {room.status === 'occupied' ? getResidentName(room.residentId) : room.status === 'private' ? 'Privé' : 'Libre'}
+                          </p>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* FINANCES */}
+            {activeTab === 'finances' && (
+              <div className="space-y-4">
+                <div className="flex justify-between items-center">
+                  <h2 className="text-xl font-bold">Finances</h2>
+                  <button onClick={() => setShowModal('expense')} className="flex items-center gap-2 bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 px-4 py-2 rounded-xl font-semibold text-sm">
+                    <Icons.Plus /> Dépense
+                  </button>
+                </div>
+                <div className="grid sm:grid-cols-3 gap-3">
+                  <div className="glass rounded-xl p-4">
+                    <p className="text-slate-400 text-xs">Revenus</p>
+                    <p className="text-xl font-bold text-emerald-400 mono">+{stats.monthlyRevenue.toLocaleString()}€</p>
+                  </div>
+                  <div className="glass rounded-xl p-4">
+                    <p className="text-slate-400 text-xs">Dépenses</p>
+                    <p className="text-xl font-bold text-rose-400 mono">-{stats.totalExpenses.toLocaleString()}€</p>
+                  </div>
+                  <div className="glass rounded-xl p-4">
+                    <p className="text-slate-400 text-xs">Balance</p>
+                    <p className={`text-xl font-bold mono ${stats.monthlyRevenue - stats.totalExpenses >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      {(stats.monthlyRevenue - stats.totalExpenses).toLocaleString()}€
+                    </p>
+                  </div>
+                </div>
+                <div className="glass rounded-xl p-4">
+                  <h3 className="font-semibold mb-3">Dépenses</h3>
+                  {(data.expenses || []).length === 0 ? (
+                    <p className="text-slate-500 text-sm">Aucune</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {(data.expenses || []).map(expense => (
+                        <div key={expense.id} className="bg-black/20 rounded-lg p-2 flex items-center justify-between">
+                          <div>
+                            <p className="text-sm">{expense.description}</p>
+                            <p className="text-xs text-slate-500">{expense.category} • {expense.date}</p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="mono text-rose-400">-{expense.amount}€</span>
+                            <button onClick={() => deleteExpense(expense.id)} className="text-slate-500 hover:text-rose-400"><Icons.Trash /></button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* TASKS */}
+            {activeTab === 'tasks' && (
+              <div className="space-y-4">
+                <div className="flex justify-between items-center">
+                  <h2 className="text-xl font-bold">Tâches</h2>
+                  <button onClick={() => setShowModal('task')} className="flex items-center gap-2 bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 px-4 py-2 rounded-xl font-semibold text-sm">
+                    <Icons.Plus /> Ajouter
+                  </button>
+                </div>
+                {(data.tasks || []).length === 0 ? (
+                  <div className="glass rounded-xl p-8 text-center text-slate-500">Aucune tâche</div>
+                ) : (
+                  <div className="space-y-2">
+                    {(data.tasks || []).map(task => (
+                      <div key={task.id} className={`glass rounded-xl p-3 flex items-start gap-3 ${task.completed ? 'opacity-50' : ''}`}>
+                        <button onClick={() => toggleTask(task.id)} className={`mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center ${task.completed ? 'bg-emerald-500 border-emerald-500' : 'border-slate-500 hover:border-amber-400'}`}>
+                          {task.completed && <Icons.Check />}
+                        </button>
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className={task.completed ? 'line-through' : ''}>{task.title}</span>
+                            <span className={`text-xs px-1.5 py-0.5 rounded ${task.priority === 'high' ? 'bg-rose-500/20 text-rose-400' : task.priority === 'medium' ? 'bg-amber-500/20 text-amber-400' : 'bg-slate-500/20 text-slate-400'}`}>
+                              {task.priority === 'high' ? 'Urgent' : task.priority === 'medium' ? 'Normal' : 'Faible'}
+                            </span>
+                          </div>
+                          {task.description && <p className="text-xs text-slate-400 mt-1">{task.description}</p>}
+                        </div>
+                        <button onClick={() => deleteTask(task.id)} className="text-slate-500 hover:text-rose-400"><Icons.Trash /></button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* NOTES */}
+            {activeTab === 'notes' && (
+              <div className="space-y-4">
+                <div className="flex justify-between items-center">
+                  <h2 className="text-xl font-bold">Notes d'équipe</h2>
+                  <button onClick={() => setShowModal('note')} className="flex items-center gap-2 bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 px-4 py-2 rounded-xl font-semibold text-sm">
+                    <Icons.Plus /> Nouvelle
+                  </button>
+                </div>
+                {(data.teamNotes || []).length === 0 ? (
+                  <div className="glass rounded-xl p-8 text-center text-slate-500">Aucune note</div>
+                ) : (
+                  <div className="space-y-2">
+                    {(data.teamNotes || []).map(note => (
+                      <div key={note.id} className="glass rounded-xl p-4">
+                        <div className="flex justify-between">
+                          <div>
+                            <span className="text-amber-400 font-semibold text-sm">{note.author}</span>
+                            <span className="text-slate-500 text-xs ml-2">{note.date}</span>
+                          </div>
+                          <button onClick={() => deleteTeamNote(note.id)} className="text-slate-500 hover:text-rose-400"><Icons.Trash /></button>
+                        </div>
+                        <p className="mt-2 text-slate-200">{note.content}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </main>
+
+          {/* MODALS */}
+          {showModal && (
+            <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50" onClick={() => setShowModal(null)}>
+              <div className="glass rounded-2xl p-5 w-full max-w-md" onClick={e => e.stopPropagation()}>
+                {showModal === 'resident' && <ResidentForm resident={editItem} rooms={data.rooms} onSave={editItem ? editResident : addResident} onClose={() => setShowModal(null)} />}
+                {showModal === 'residentNote' && editItem && <ResidentNoteForm resident={editItem} onSave={addResidentNote} onClose={() => setShowModal(null)} />}
+                {showModal === 'room' && editItem && <RoomForm floor={editItem.floor} room={editItem.room} residents={data.residents} onSave={(d) => updateRoom(editItem.floor, editItem.room.number, d)} onClose={() => setShowModal(null)} />}
+                {showModal === 'expense' && <ExpenseForm onSave={addExpense} onClose={() => setShowModal(null)} />}
+                {showModal === 'task' && <TaskForm onSave={addTask} onClose={() => setShowModal(null)} />}
+                {showModal === 'note' && <NoteForm onSave={addTeamNote} onClose={() => setShowModal(null)} />}
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // FORMS
+    function ResidentForm({ resident, rooms, onSave, onClose }) {
+      const [name, setName] = React.useState(resident?.name || '');
+      const [floor, setFloor] = React.useState(resident?.floor || '');
+      const [room, setRoom] = React.useState(resident?.room?.toString() || '');
+      const [entryDate, setEntryDate] = React.useState(resident?.entryDate || new Date().toISOString().split('T')[0]);
+      const availableRooms = floor ? rooms[floor].filter(r => r.status === 'available' || (resident && r.residentId === resident.id)) : [];
+      return (
+        <>
+          <h3 className="text-lg font-bold mb-4">{resident ? 'Modifier' : 'Nouveau'} Résident</h3>
+          <div className="space-y-3">
+            <div><label className="block text-xs text-slate-400 mb-1">Nom *</label><input type="text" value={name} onChange={e => setName(e.target.value)} className="w-full rounded-lg px-3 py-2 bg-black/30 border border-white/20 text-white" /></div>
+            <div className="grid grid-cols-2 gap-2">
+              <div><label className="block text-xs text-slate-400 mb-1">Étage</label><select value={floor} onChange={e => { setFloor(e.target.value); setRoom(''); }} className="w-full rounded-lg px-3 py-2 bg-black/30 border border-white/20 text-white"><option value="">--</option><option value="RDC">RDC</option><option value="R1">R1</option></select></div>
+              <div><label className="block text-xs text-slate-400 mb-1">Chambre</label><select value={room} onChange={e => setRoom(e.target.value)} className="w-full rounded-lg px-3 py-2 bg-black/30 border border-white/20 text-white" disabled={!floor}><option value="">--</option>{availableRooms.map(r => <option key={r.number} value={r.number}>Ch.{r.number}</option>)}</select></div>
+            </div>
+            <div><label className="block text-xs text-slate-400 mb-1">Date d'entrée</label><input type="date" value={entryDate} onChange={e => setEntryDate(e.target.value)} className="w-full rounded-lg px-3 py-2 bg-black/30 border border-white/20 text-white" /></div>
+          </div>
+          <div className="flex gap-2 mt-5">
+            <button onClick={onClose} className="flex-1 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20">Annuler</button>
+            <button onClick={() => name.trim() && onSave({ name: name.trim(), floor: floor || null, room: room ? parseInt(room) : null, entryDate })} className="flex-1 px-4 py-2 rounded-xl bg-amber-500 text-slate-900 font-semibold">Enregistrer</button>
+          </div>
+        </>
+      );
+    }
+
+    function ResidentNoteForm({ resident, onSave, onClose }) {
+      const [content, setContent] = React.useState('');
+      return (
+        <>
+          <h3 className="text-lg font-bold mb-2">Note pour {resident.name}</h3>
+          {resident.notes?.length > 0 && <div className="mb-3 max-h-24 overflow-y-auto">{resident.notes.map(n => <div key={n.id} className="bg-black/20 rounded p-2 mb-1 text-xs"><p>{n.content}</p><p className="text-slate-500">{n.date}</p></div>)}</div>}
+          <textarea value={content} onChange={e => setContent(e.target.value)} rows={3} className="w-full rounded-lg px-3 py-2 bg-black/30 border border-white/20 text-white" placeholder="Note..." />
+          <div className="flex gap-2 mt-4">
+            <button onClick={onClose} className="flex-1 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20">Annuler</button>
+            <button onClick={() => content.trim() && onSave({ content: content.trim() })} className="flex-1 px-4 py-2 rounded-xl bg-amber-500 text-slate-900 font-semibold">Ajouter</button>
+          </div>
+        </>
+      );
+    }
+
+    function RoomForm({ floor, room, residents, onSave, onClose }) {
+      const [status, setStatus] = React.useState(room.status);
+      const [residentId, setResidentId] = React.useState(room.residentId?.toString() || '');
+      const unassigned = residents.filter(r => !r.floor || !r.room || r.id === room.residentId);
+      return (
+        <>
+          <h3 className="text-lg font-bold mb-4">Chambre {room.number} - {floor}</h3>
+          <div className="space-y-3">
+            <div><label className="block text-xs text-slate-400 mb-1">Statut</label><select value={status} onChange={e => setStatus(e.target.value)} className="w-full rounded-lg px-3 py-2 bg-black/30 border border-white/20 text-white"><option value="available">Libre</option><option value="occupied">Occupée</option><option value="private">Privée</option></select></div>
+            {status === 'occupied' && <div><label className="block text-xs text-slate-400 mb-1">Résident</label><select value={residentId} onChange={e => setResidentId(e.target.value)} className="w-full rounded-lg px-3 py-2 bg-black/30 border border-white/20 text-white"><option value="">--</option>{unassigned.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>}
+          </div>
+          <div className="flex gap-2 mt-5">
+            <button onClick={onClose} className="flex-1 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20">Annuler</button>
+            <button onClick={() => onSave({ status, residentId: residentId ? parseInt(residentId) : null })} className="flex-1 px-4 py-2 rounded-xl bg-amber-500 text-slate-900 font-semibold">Enregistrer</button>
+          </div>
+        </>
+      );
+    }
+
+    function ExpenseForm({ onSave, onClose }) {
+      const [description, setDescription] = React.useState('');
+      const [amount, setAmount] = React.useState('');
+      const [category, setCategory] = React.useState('Fixe');
+      return (
+        <>
+          <h3 className="text-lg font-bold mb-4">Nouvelle Dépense</h3>
+          <div className="space-y-3">
+            <div><label className="block text-xs text-slate-400 mb-1">Description</label><input type="text" value={description} onChange={e => setDescription(e.target.value)} className="w-full rounded-lg px-3 py-2 bg-black/30 border border-white/20 text-white" /></div>
+            <div className="grid grid-cols-2 gap-2">
+              <div><label className="block text-xs text-slate-400 mb-1">Montant €</label><input type="number" value={amount} onChange={e => setAmount(e.target.value)} className="w-full rounded-lg px-3 py-2 bg-black/30 border border-white/20 text-white" /></div>
+              <div><label className="block text-xs text-slate-400 mb-1">Catégorie</label><select value={category} onChange={e => setCategory(e.target.value)} className="w-full rounded-lg px-3 py-2 bg-black/30 border border-white/20 text-white"><option>Fixe</option><option>Ponctuel</option><option>Travaux</option><option>Achat</option></select></div>
+            </div>
+          </div>
+          <div className="flex gap-2 mt-5">
+            <button onClick={onClose} className="flex-1 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20">Annuler</button>
+            <button onClick={() => description && amount && onSave({ description, amount: parseFloat(amount), category })} className="flex-1 px-4 py-2 rounded-xl bg-amber-500 text-slate-900 font-semibold">Ajouter</button>
+          </div>
+        </>
+      );
+    }
+
+    function TaskForm({ onSave, onClose }) {
+      const [title, setTitle] = React.useState('');
+      const [description, setDescription] = React.useState('');
+      const [category, setCategory] = React.useState('Achat');
+      const [priority, setPriority] = React.useState('medium');
+      return (
+        <>
+          <h3 className="text-lg font-bold mb-4">Nouvelle Tâche</h3>
+          <div className="space-y-3">
+            <div><label className="block text-xs text-slate-400 mb-1">Titre</label><input type="text" value={title} onChange={e => setTitle(e.target.value)} className="w-full rounded-lg px-3 py-2 bg-black/30 border border-white/20 text-white" /></div>
+            <div><label className="block text-xs text-slate-400 mb-1">Description</label><textarea value={description} onChange={e => setDescription(e.target.value)} rows={2} className="w-full rounded-lg px-3 py-2 bg-black/30 border border-white/20 text-white" /></div>
+            <div className="grid grid-cols-2 gap-2">
+              <div><label className="block text-xs text-slate-400 mb-1">Catégorie</label><select value={category} onChange={e => setCategory(e.target.value)} className="w-full rounded-lg px-3 py-2 bg-black/30 border border-white/20 text-white"><option>Achat</option><option>Travaux</option><option>Maintenance</option><option>Admin</option></select></div>
+              <div><label className="block text-xs text-slate-400 mb-1">Priorité</label><select value={priority} onChange={e => setPriority(e.target.value)} className="w-full rounded-lg px-3 py-2 bg-black/30 border border-white/20 text-white"><option value="low">Faible</option><option value="medium">Normal</option><option value="high">Urgent</option></select></div>
+            </div>
+          </div>
+          <div className="flex gap-2 mt-5">
+            <button onClick={onClose} className="flex-1 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20">Annuler</button>
+            <button onClick={() => title && onSave({ title, description, category, priority })} className="flex-1 px-4 py-2 rounded-xl bg-amber-500 text-slate-900 font-semibold">Ajouter</button>
+          </div>
+        </>
+      );
+    }
+
+    function NoteForm({ onSave, onClose }) {
+      const [author, setAuthor] = React.useState('');
+      const [content, setContent] = React.useState('');
+      return (
+        <>
+          <h3 className="text-lg font-bold mb-4">Nouvelle Note</h3>
+          <div className="space-y-3">
+            <div><label className="block text-xs text-slate-400 mb-1">Votre nom</label><input type="text" value={author} onChange={e => setAuthor(e.target.value)} className="w-full rounded-lg px-3 py-2 bg-black/30 border border-white/20 text-white" /></div>
+            <div><label className="block text-xs text-slate-400 mb-1">Message</label><textarea value={content} onChange={e => setContent(e.target.value)} rows={3} className="w-full rounded-lg px-3 py-2 bg-black/30 border border-white/20 text-white" /></div>
+          </div>
+          <div className="flex gap-2 mt-5">
+            <button onClick={onClose} className="flex-1 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20">Annuler</button>
+            <button onClick={() => author && content && onSave({ author, content })} className="flex-1 px-4 py-2 rounded-xl bg-amber-500 text-slate-900 font-semibold">Publier</button>
+          </div>
+        </>
+      );
+    }
+
+    // Render
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(isFirebaseConfigured ? <App /> : <FirebaseSetup />);
+  </script>
+</body>
+</html>
